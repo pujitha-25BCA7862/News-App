@@ -9,6 +9,7 @@ const News = (props) => {
   const [page, setPage] = useState(1);
   const [totalResult, setTotalResult] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   ///document.title = `${capitalizeFirstLetter(props.category)}-NewsMonkey`;
 
@@ -17,6 +18,7 @@ const News = (props) => {
   };
   const updateNews = async () => {
     try {
+      setError("");
       props.setProgress(10);
 
       const url = `https://newsapi.org/v2/top-headlines?country=${props.country}&category=${props.category}&apiKey=${props.apiKey}&page=${page}&pageSize=${props.pageSize}`;
@@ -28,20 +30,23 @@ const News = (props) => {
       const parseData = await response.json();
 
       if (!response.ok || parseData.status === "error") {
-        throw new Error(parseData.message || "Failed to fetch news");
+        const message = parseData.message || "Failed to fetch news";
+        throw new Error(`${message} (HTTP ${response.status})`);
       }
 
       props.setProgress(70);
 
-      setArticles(parseData.articles || []);
+      setArticles(Array.isArray(parseData.articles) ? parseData.articles : []);
       setTotalResult(parseData.totalResults || 0);
 
       props.setProgress(100);
     } catch (error) {
-      console.log("Error fetching news:", error.message);
+      console.error("Error fetching news:", error);
+      setError(error instanceof Error ? error.message : "Failed to fetch news");
       setArticles([]);
       setTotalResult(0);
     } finally {
+      props.setProgress(100);
       setLoading(false);
     }
   };
@@ -57,13 +62,29 @@ const News = (props) => {
     updateNews();
   };
   const fetchMoreData = async () => {
-    const url = `https://newsapi.org/v2/top-headlines?country=${props.country}&category=${props.category}&apiKey=${props.apiKey}&page=${page + 1}&pageSize=${props.pageSize}`;
+    try {
+      const nextPage = page + 1;
+      const url = `https://newsapi.org/v2/top-headlines?country=${props.country}&category=${props.category}&apiKey=${props.apiKey}&page=${nextPage}&pageSize=${props.pageSize}`;
+      const response = await fetch(url);
+      const parsedData = await response.json();
 
-    let data = await fetch(url);
-    let parsedData = await data.json();
-    setPage(page + 1);
-    setArticles(articles.concat(parsedData.articles));
-    setTotalResult(parsedData.totalResults);
+      if (!response.ok || parsedData.status === "error") {
+        const message = parsedData.message || "Failed to fetch more news";
+        throw new Error(`${message} (HTTP ${response.status})`);
+      }
+
+      setError("");
+      setPage(nextPage);
+      setArticles((currentArticles) =>
+        currentArticles.concat(
+          Array.isArray(parsedData.articles) ? parsedData.articles : []
+        )
+      );
+      setTotalResult(parsedData.totalResults || 0);
+    } catch (error) {
+      console.error("Error fetching more news:", error);
+      setError(error instanceof Error ? error.message : "Failed to fetch more news");
+    }
   };
 
   return (
@@ -84,6 +105,11 @@ const News = (props) => {
         NewsMonkey - Top {capitalizeFirstLetter(props.category)} Headlines
       </h2>
       {loading && <Spinner />}
+      {error && (
+        <div className="alert alert-danger container" role="alert">
+          Unable to load news: {error}
+        </div>
+      )}
       <InfiniteScroll
         dataLength={articles.length}
         next={fetchMoreData}
