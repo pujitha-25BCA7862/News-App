@@ -16,16 +16,34 @@ const News = (props) => {
     return String(val).charAt(0).toUpperCase() + String(val).slice(1);
   };
   const updateNews = async () => {
-    props.setProgress(10);
-    const url = `https://newsapi.org/v2/top-headlines?country=${props.country}&category=${props.category}&apiKey=${props.apiKey}&page=${page}&pageSize=${props.pageSize}`;
-    let data = await fetch(url);
-    props.setProgress(30);
-    let parseData = await data.json();
-    props.setProgress(70);
-    setArticles(parseData.articles);
-    setTotalResult(parseData.totalResults);
-    setLoading(false);
-    props.setProgress(100);
+    try {
+      props.setProgress(10);
+
+      const url = `https://newsapi.org/v2/top-headlines?country=${props.country}&category=${props.category}&apiKey=${props.apiKey}&page=${page}&pageSize=${props.pageSize}`;
+
+      const response = await fetch(url);
+
+      props.setProgress(30);
+
+      const parseData = await response.json();
+
+      if (!response.ok || parseData.status === "error") {
+        throw new Error(parseData.message || "Failed to fetch news");
+      }
+
+      props.setProgress(70);
+
+      setArticles(parseData.articles || []);
+      setTotalResult(parseData.totalResults || 0);
+
+      props.setProgress(100);
+    } catch (error) {
+      console.log("Error fetching news:", error.message);
+      setArticles([]);
+      setTotalResult(0);
+    } finally {
+      setLoading(false);
+    }
   };
   useEffect(() => {
     updateNews();
@@ -49,10 +67,19 @@ const News = (props) => {
   };
 
   return (
-    <div style={{ backgroundColor: props.mode.background, color: props.mode.color }}>
+    <div
+      style={{
+        backgroundColor: props.mode.background,
+        color: props.mode.color,
+      }}
+    >
       <h2
         className="my-5"
-        style={{ textAlign: "center", paddingTop: "50px", color: props.mode.color }}
+        style={{
+          textAlign: "center",
+          paddingTop: "50px",
+          color: props.mode.color,
+        }}
       >
         NewsMonkey - Top {capitalizeFirstLetter(props.category)} Headlines
       </h2>
@@ -62,7 +89,11 @@ const News = (props) => {
         next={fetchMoreData}
         hasMore={articles.length < totalResult}
         loader={<Spinner />}
-        endMessage={<p style={{ textAlign: "center", color: props.mode.color }}>All items loaded.</p>}
+        endMessage={
+          <p style={{ textAlign: "center", color: props.mode.color }}>
+            All items loaded.
+          </p>
+        }
       >
         <div className="container">
           <div className="row">
